@@ -30,11 +30,11 @@ import re, sys
 root = Path(sys.argv[1])
 app_gradle = root / "app/build.gradle"
 text = app_gradle.read_text()
-text = re.sub(r"android\\s*\\{", "android {\\n    namespace 'com.androlua'", text, count=1)
-text = re.sub(r"compileSdkVersion\\s+\\d+", "compileSdkVersion 36", text)
-text = re.sub(r"targetSdkVersion\\s+\\d+", "targetSdkVersion 36", text)
-text = re.sub(r"buildToolsVersion\\s+['\"][^'\"]+['\"]\\s*", "", text)
-text = re.sub(r"abiFilters[^\\n]*", "abiFilters 'arm64-v8a', 'armeabi-v7a'", text)
+text = re.sub(r"android\s*\{", "android {\n    namespace 'com.androlua'", text, count=1)
+text = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 36", text)
+text = re.sub(r"targetSdkVersion\s+\d+", "targetSdkVersion 36", text)
+text = re.sub(r"buildToolsVersion\s+['\"][^'\"]+['\"]\s*", "", text)
+text = re.sub(r"abiFilters[^\n]*", "abiFilters 'arm64-v8a', 'armeabi-v7a'", text)
 text = text.replace("src/main/jni/android.mk", "src/main/jni/Android.mk")
 if "namespace 'com.androlua'" not in text:
     raise SystemExit("Could not add Android namespace")
@@ -44,15 +44,15 @@ app_gradle.write_text(text)
 
 root_gradle = root / "build.gradle"
 text = root_gradle.read_text()
-text = re.sub(r"com\\.android\\.tools\\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.9.1", text)
+text = re.sub(r"com\.android\.tools\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.9.1", text)
 root_gradle.write_text(text)
 
 for name in ("Android.mk", "Application.mk"):
     path = root / "app/src/main/jni" / name
     text = path.read_text()
-    text = re.sub(r"(?m)^\\s*APP_ABI\\s*[:?+]?=.*$", "APP_ABI := arm64-v8a armeabi-v7a", text)
+    text = re.sub(r"(?m)^\s*APP_ABI\s*[:?+]?=.*$", "APP_ABI := arm64-v8a armeabi-v7a", text)
     if "APP_ABI := arm64-v8a armeabi-v7a" not in text:
-        text = "APP_ABI := arm64-v8a armeabi-v7a\\n" + text
+        text = "APP_ABI := arm64-v8a armeabi-v7a\n" + text
     path.write_text(text)
 PY
 
