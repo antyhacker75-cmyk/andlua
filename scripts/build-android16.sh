@@ -10,28 +10,33 @@ OUT="$ROOT/app/build/AndLua-plus-android16.apk"
 rm -rf "$WORK" "$ROOT/app/build"
 mkdir -p "$WORK" "$ROOT/app/build"
 
-# 7.0-beta5 is reported as arm64-v8a + armeabi-v7a, unlike the
-# official 6.8-beta5 runtime which is armeabi-v7a only.
-BASE_URL="https://sharess.app/page/app/detail?id=NA44eaALezLqrVfQa20_FZHWxj0Q_ZEBt0IEtbn55IxV"
-echo "Downloading arm64-capable AndLua+ 7.0-beta5 runtime..."
-curl -fL --retry 3 --retry-delay 2 -o "$WORK/source.html" "$BASE_URL"
-
-# The download URL is not exposed as a stable direct URL by the page.
-# Fail clearly rather than silently building an ABI-incompatible APK.
 APK_URL="${ANDLUA_BASE_APK_URL:-}"
 if [[ -z "$APK_URL" ]]; then
-  echo "ERROR: ANDLUA_BASE_APK_URL is not configured."
-  echo "Set it to a direct AndLua+ 7.0-beta5 APK URL before running this workflow."
+  echo "::error::Missing base APK URL. Run the workflow manually and provide a direct .apk download URL."
   exit 1
 fi
-curl -fL --retry 3 --retry-delay 2 -o "$BASE" "$APK_URL"
+if [[ "$APK_URL" != https://* ]]; then
+  echo "::error::Only HTTPS direct APK URLs are accepted."
+  exit 1
+fi
 
+echo "Downloading AndLua runtime base APK..."
+curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$BASE" "$APK_URL"
+
+if ! unzip -t "$BASE" >/dev/null 2>&1; then
+  echo "::error::The supplied URL did not return a valid APK/ZIP file. Do not paste a store or details webpage URL."
+  exit 1
+fi
+if ! unzip -l "$BASE" | grep -q 'AndroidManifest.xml'; then
+  echo "::error::Downloaded archive is not an Android APK."
+  exit 1
+fi
 if ! unzip -l "$BASE" | grep -q 'lib/arm64-v8a/'; then
-  echo "ERROR: base APK does not contain arm64-v8a native libraries."
+  echo "::error::Base APK has no arm64-v8a native libraries; it will not install on your 64-bit-only device."
   exit 1
 fi
 if ! unzip -l "$BASE" | grep -q 'lib/armeabi-v7a/'; then
-  echo "ERROR: base APK does not contain armeabi-v7a native libraries."
+  echo "::error::Base APK has no armeabi-v7a native libraries."
   exit 1
 fi
 
@@ -59,3 +64,5 @@ BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
 keytool -genkeypair -v -keystore "$WORK/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
 "$BT/apksigner" sign --ks "$WORK/debug.keystore" --ks-pass pass:android --key-pass pass:android --out "$OUT" "$WORK/aligned.apk"
 "$BT/apksigner" verify --verbose "$OUT"
+
+echo "Built APK using the supplied runtime base. This does not rebuild the AndLua native runtime or guarantee Android 16 runtime compatibility."
