@@ -14,7 +14,7 @@ BASE_URL="https://gitee.com/three-to-three/and-lua-a/releases/download/6.8/AndLu
 curl -fL --retry 3 --retry-delay 2 -o "$BASE" "$BASE_URL"
 
 curl -fL --retry 3 --retry-delay 2 -o "$WORK/apktool.jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
-java -jar "$WORK/apktool.jar" d -f -o "$DECODED" "$BASE" >/dev/null
+java -jar "$WORK/apktool.jar" d -f --no-res -o "$DECODED" "$BASE" >/dev/null
 
 python3 - "$DECODED/AndroidManifest.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
@@ -53,7 +53,7 @@ for dex in "$ROOT"/libs/classes*.dex; do
   cp "$dex" "$DECODED/$name"
 done
 
-java -jar "$WORK/apktool.jar" b "$DECODED" -o "$WORK/unsigned.apk" >/dev/null
+java -jar "$WORK/apktool.jar" b --no-res "$DECODED" -o "$WORK/unsigned.apk" >/dev/null
 BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
 "$BT/zipalign" -p -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
 
