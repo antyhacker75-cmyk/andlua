@@ -64,6 +64,13 @@ if "  glInitNames();" not in text:
 text = text.replace("  glInitNames();", '  return luaL_error(L, "glInitNames is not supported by OpenGL ES");', 1)
 luagl.write_text(text)
 
+# getpid() is declared by unistd.h; older source omitted this include.
+mkstemp = root / "app/src/main/jni/zip/mkstemp.c"
+text = mkstemp.read_text()
+if "#include <unistd.h>" not in text:
+    text = text.replace("#include", "#include <unistd.h>\\n#include", 1)
+mkstemp.write_text(text)
+
 root_gradle = root / "build.gradle"
 text = root_gradle.read_text()
 text = re.sub(r"com\.android\.tools\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.9.1", text)
