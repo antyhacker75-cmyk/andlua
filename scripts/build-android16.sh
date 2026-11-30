@@ -68,8 +68,8 @@ luagl.write_text(text)
 # defined before any system header is included.
 liolib = root / "app/src/main/jni/lua/liolib.c"
 text = liolib.read_text()
-if "_LARGEFILE_SOURCE" not in text:
-    text = text.replace("/*\\n** $Id:", "#define _LARGEFILE_SOURCE 1" + chr(10) + "#define _FILE_OFFSET_BITS 64" + chr(10) + "/*\\n** $Id:", 1)
+if not text.startswith("#define _LARGEFILE_SOURCE 1"):
+    text = "#define _LARGEFILE_SOURCE 1" + chr(10) + "#define _FILE_OFFSET_BITS 64" + chr(10) + text
 liolib.write_text(text)
 
 # getpid() is declared by unistd.h; older source omitted this include.
