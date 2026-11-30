@@ -64,11 +64,19 @@ if "  glInitNames();" not in text:
 text = text.replace("  glInitNames();", '  return luaL_error(L, "glInitNames is not supported by OpenGL ES");', 1)
 luagl.write_text(text)
 
+# Android's stdio declarations for large-file seeking need feature macros
+# defined before any system header is included.
+liolib = root / "app/src/main/jni/lua/liolib.c"
+text = liolib.read_text()
+if "_LARGEFILE_SOURCE" not in text:
+    text = text.replace("/*\\n** $Id:", "#define _LARGEFILE_SOURCE 1" + chr(10) + "#define _FILE_OFFSET_BITS 64" + chr(10) + "/*\\n** $Id:", 1)
+liolib.write_text(text)
+
 # getpid() is declared by unistd.h; older source omitted this include.
 mkstemp = root / "app/src/main/jni/zip/mkstemp.c"
 text = mkstemp.read_text()
 if "#include <unistd.h>" not in text:
-    text = text.replace("#include", "#include <unistd.h>\\n#include", 1)
+    text = text.replace("#include", "#include <unistd.h>" + chr(10) + "#include", 1)
 mkstemp.write_text(text)
 
 root_gradle = root / "build.gradle"
