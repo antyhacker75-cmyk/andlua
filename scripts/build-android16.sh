@@ -61,7 +61,7 @@ luagl = root / "app/src/main/jni/luagl/luagl.c"
 text = luagl.read_text()
 if "  glInitNames();" not in text:
     raise SystemExit("Could not find unsupported glInitNames call")
-text = text.replace("  glInitNames();", "  return luaL_error(L, \\\"glInitNames is not supported by OpenGL ES\\\");", 1)
+text = text.replace("  glInitNames();", '  return luaL_error(L, "glInitNames is not supported by OpenGL ES");', 1)
 luagl.write_text(text)
 
 root_gradle = root / "build.gradle"
