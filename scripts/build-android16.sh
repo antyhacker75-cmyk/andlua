@@ -16,28 +16,7 @@ curl -fL --retry 3 --retry-delay 2 -o "$BASE" "$BASE_URL"
 curl -fL --retry 3 --retry-delay 2 -o "$WORK/apktool.jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
 java -jar "$WORK/apktool.jar" d -f --no-res -o "$DECODED" "$BASE" >/dev/null
 
-python3 - "$DECODED/AndroidManifest.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-p=sys.argv[1]
-ns='http://schemas.android.com/apk/res/android'
-ET.register_namespace("android", ns)
-t=ET.parse(p); r=t.getroot()
-uses=r.find("uses-sdk")
-if uses is None:
-    uses=ET.Element("{%s}uses-sdk" % ns)
-    r.insert(0, uses)
-uses.set("{%s}minSdkVersion" % ns, "21")
-uses.set("{%s}targetSdkVersion" % ns, "36")
-for activity in r.findall(".//activity"):
-    for f in activity.findall("intent-filter"):
-        acts=[x.get("{%s}name" % ns) for x in f.findall("action")]
-        cats=[x.get("{%s}name" % ns) for x in f.findall("category")]
-        if "android.intent.action.MAIN" in acts and "android.intent.category.LAUNCHER" in cats:
-            activity.set("{%s}exported" % ns, "true")
-            break
-ET.indent(t, space="    ")
-t.write(p, encoding="utf-8", xml_declaration=True)
-PY
+
 
 rm -rf "$DECODED/assets"
 mkdir -p "$DECODED/assets"
