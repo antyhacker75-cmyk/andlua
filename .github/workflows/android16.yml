@@ -5,10 +5,8 @@ on:
     inputs:
       base_apk_url:
         description: "Direct AndLua+ 7.0-beta5 APK URL (arm64-v8a + armeabi-v7a)"
-        required: true
+        required: false
         type: string
-  push:
-    branches: [ main ]
 
 permissions:
   contents: read
