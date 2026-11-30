@@ -44,6 +44,17 @@ if "compileSdkVersion 36" not in text or "targetSdkVersion 36" not in text:
     raise SystemExit("Could not set Android SDK 36")
 app_gradle.write_text(text)
 
+# Android 12+ requires explicit exported values for activities with intent filters.
+manifest = root / "app/src/main/AndroidManifest.xml"
+text = manifest.read_text()
+text = re.sub(r'\\s+package="[^"]+"', "", text, count=1)
+for activity in ("com.androlua.Main", "com.androlua.LuaActivity", "com.androlua.Welcome"):
+    pattern = r'(<activity\\b(?=[^>]*android:name="' + re.escape(activity) + r'")[^>]*)(>)'
+    text, count = re.subn(pattern, lambda m: m.group(1) + ' android:exported="true"' + m.group(2), text, count=1, flags=re.S)
+    if count != 1:
+        raise SystemExit("Could not set android:exported for " + activity)
+manifest.write_text(text)
+
 root_gradle = root / "build.gradle"
 text = root_gradle.read_text()
 text = re.sub(r"com\.android\.tools\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.9.1", text)
