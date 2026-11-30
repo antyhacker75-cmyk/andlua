@@ -2,6 +2,11 @@ name: Android 16 APK
 
 on:
   workflow_dispatch:
+    inputs:
+      base_apk_url:
+        description: "Direct AndLua+ 7.0-beta5 APK URL (arm64-v8a + armeabi-v7a)"
+        required: true
+        type: string
   push:
     branches: [ main ]
 
@@ -11,6 +16,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      ANDLUA_BASE_APK_URL: ${{ inputs.base_apk_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
