@@ -2,67 +2,89 @@
 set -euo pipefail
 
 ROOT="${GITHUB_WORKSPACE:-$(pwd)}"
-WORK="$ROOT/build/android16"
-BASE="$WORK/base.apk"
-DECODED="$WORK/base"
+WORK="$ROOT/build/android16-source"
+RUNTIME="$WORK/AndroLua_pro"
 OUT="$ROOT/app/build/AndLua-plus-android16.apk"
+SOURCE_REPO="https://github.com/nirenr/AndroLua_pro.git"
+SOURCE_REF="${ANDROLUA_SOURCE_REF:-master}"
 
 rm -rf "$WORK" "$ROOT/app/build"
 mkdir -p "$WORK" "$ROOT/app/build"
 
-APK_URL="${ANDLUA_BASE_APK_URL:-}"
-if [[ -z "$APK_URL" ]]; then
-  echo "::error::Missing base APK URL. Run the workflow manually and provide a direct .apk download URL."
-  exit 1
-fi
-if [[ "$APK_URL" != https://* ]]; then
-  echo "::error::Only HTTPS direct APK URLs are accepted."
-  exit 1
-fi
+command -v git >/dev/null || { echo "::error::git is required"; exit 1; }
+command -v python3 >/dev/null || { echo "::error::python3 is required"; exit 1; }
+command -v gradle >/dev/null || { echo "::error::Gradle is required"; exit 1; }
 
-echo "Downloading AndLua runtime base APK..."
-curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$BASE" "$APK_URL"
+echo "Cloning open-source AndroLua runtime source..."
+git clone --depth 1 --branch "$SOURCE_REF" "$SOURCE_REPO" "$RUNTIME"
 
-if ! unzip -t "$BASE" >/dev/null 2>&1; then
-  echo "::error::The supplied URL did not return a valid APK/ZIP file. Do not paste a store or details webpage URL."
-  exit 1
-fi
-if ! unzip -l "$BASE" | grep -q 'AndroidManifest.xml'; then
-  echo "::error::Downloaded archive is not an Android APK."
-  exit 1
-fi
-if ! unzip -l "$BASE" | grep -q 'lib/arm64-v8a/'; then
-  echo "::error::Base APK has no arm64-v8a native libraries; it will not install on your 64-bit-only device."
-  exit 1
-fi
-if ! unzip -l "$BASE" | grep -q 'lib/armeabi-v7a/'; then
-  echo "::error::Base APK has no armeabi-v7a native libraries."
-  exit 1
-fi
+test -f "$RUNTIME/app/src/main/jni/Android.mk"
+test -f "$RUNTIME/app/src/main/jni/Application.mk"
+test -f "$RUNTIME/app/src/main/AndroidManifest.xml"
 
-curl -fL --retry 3 --retry-delay 2 -o "$WORK/apktool.jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
-java -jar "$WORK/apktool.jar" d -f --no-res -o "$DECODED" "$BASE" >/dev/null
+echo "Patching Android build configuration for API 36 and both ARM ABIs..."
+python3 - "$RUNTIME" <<'PY'
+from pathlib import Path
+import re, sys
 
-rm -rf "$DECODED/assets"
-mkdir -p "$DECODED/assets"
-rsync -a "$ROOT/" "$DECODED/assets/" --exclude=".git/" --exclude=".github/" --exclude="build/" --exclude="app/" --exclude="AndLua+6.6.alp" --exclude="AndLua+6.6.zip" --exclude="README*" --exclude="LICENSE"
+root = Path(sys.argv[1])
+app_gradle = root / "app/build.gradle"
+text = app_gradle.read_text()
+text = re.sub(r"android\\s*\\{", "android {\\n    namespace 'com.androlua'", text, count=1)
+text = re.sub(r"compileSdkVersion\\s+\\d+", "compileSdkVersion 36", text)
+text = re.sub(r"targetSdkVersion\\s+\\d+", "targetSdkVersion 36", text)
+text = re.sub(r"buildToolsVersion\\s+['\"][^'\"]+['\"]\\s*", "", text)
+text = re.sub(r"abiFilters[^\\n]*", "abiFilters 'arm64-v8a', 'armeabi-v7a'", text)
+text = text.replace("src/main/jni/android.mk", "src/main/jni/Android.mk")
+if "namespace 'com.androlua'" not in text:
+    raise SystemExit("Could not add Android namespace")
+if "compileSdkVersion 36" not in text or "targetSdkVersion 36" not in text:
+    raise SystemExit("Could not set Android SDK 36")
+app_gradle.write_text(text)
 
-next=0
-while [[ -f "$DECODED/classes.dex" || -f "$DECODED/classes$next.dex" ]]; do
-  if [[ $next -eq 0 ]]; then next=2; else next=$((next+1)); fi
+root_gradle = root / "build.gradle"
+text = root_gradle.read_text()
+text = re.sub(r"com\\.android\\.tools\\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.9.1", text)
+root_gradle.write_text(text)
+
+for name in ("Android.mk", "Application.mk"):
+    path = root / "app/src/main/jni" / name
+    text = path.read_text()
+    text = re.sub(r"(?m)^\\s*APP_ABI\\s*[:?+]?=.*$", "APP_ABI := arm64-v8a armeabi-v7a", text)
+    if "APP_ABI := arm64-v8a armeabi-v7a" not in text:
+        text = "APP_ABI := arm64-v8a armeabi-v7a\\n" + text
+    path.write_text(text)
+PY
+
+echo "Bundling this repository's AndLua+ 6.6 project files..."
+ASSETS="$RUNTIME/app/src/main/assets/AndLuaPlus-6.6"
+mkdir -p "$ASSETS"
+for item in init.lua main.lua libs res; do
+  if [[ -e "$ROOT/$item" ]]; then
+    cp -a "$ROOT/$item" "$ASSETS/"
+  fi
 done
-for dex in "$ROOT"/libs/classes*.dex; do
-  [[ -f "$dex" ]] || continue
-  if [[ $next -eq 0 ]]; then name="classes.dex"; next=2; else name="classes${next}.dex"; next=$((next+1)); fi
-  cp "$dex" "$DECODED/$name"
+for item in "$ROOT"/*.alp "$ROOT"/*.zip; do
+  [[ -f "$item" ]] && cp -f "$item" "$ASSETS/"
 done
+cp "$RUNTIME/LICENSE.txt" "$ASSETS/ANDROLUA_PRO_LICENSE.txt"
 
-java -jar "$WORK/apktool.jar" b --no-res "$DECODED" -o "$WORK/unsigned.apk" >/dev/null
-BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
-"$BT/zipalign" -p -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
+echo "Generating a modern Gradle wrapper..."
+gradle -p "$RUNTIME" wrapper --gradle-version 8.11.1 --distribution-type bin
 
-keytool -genkeypair -v -keystore "$WORK/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
-"$BT/apksigner" sign --ks "$WORK/debug.keystore" --ks-pass pass:android --key-pass pass:android --out "$OUT" "$WORK/aligned.apk"
-"$BT/apksigner" verify --verbose "$OUT"
+echo "Building the AndroLua runtime from source..."
+(
+  cd "$RUNTIME"
+  ./gradlew --no-daemon --stacktrace assembleDebug
+)
 
-echo "Built APK using the supplied runtime base. This does not rebuild the AndLua native runtime or guarantee Android 16 runtime compatibility."
+APK="$RUNTIME/app/build/outputs/apk/debug/app-debug.apk"
+test -s "$APK" || { echo "::error::Gradle completed without producing the expected APK"; exit 1; }
+cp "$APK" "$OUT"
+
+echo "Verifying both native ARM architectures..."
+unzip -Z1 "$OUT" | grep -q '^lib/arm64-v8a/' || { echo "::error::APK is missing arm64-v8a native libraries"; exit 1; }
+unzip -Z1 "$OUT" | grep -q '^lib/armeabi-v7a/' || { echo "::error::APK is missing armeabi-v7a native libraries"; exit 1; }
+
+echo "APK build and ABI verification succeeded."
+ls -lh "$OUT"
