@@ -1,6 +1,11 @@
 name: Android 16 APK
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android16.yml"
+      - "scripts/build-android16.sh"
   workflow_dispatch:
     inputs:
       base_apk_url:
@@ -12,35 +17,40 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate build script syntax
+        run: bash -n scripts/build-android16.sh
+
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     env:
       ANDLUA_BASE_APK_URL: ${{ inputs.base_apk_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-
       - name: Install Android 16 SDK
         run: |
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
-
       - name: Build AndLua+ package
         run: |
           chmod +x scripts/build-android16.sh
           ./scripts/build-android16.sh
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
