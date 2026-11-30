@@ -55,6 +55,15 @@ for activity in ("com.androlua.Main", "com.androlua.LuaActivity", "com.androlua.
         raise SystemExit("Could not set android:exported for " + activity)
 manifest.write_text(text)
 
+# OpenGL name-stack selection is not part of OpenGL ES; the legacy wrapper
+# references glInitNames(), which Android GLES headers do not provide.
+luagl = root / "app/src/main/jni/luagl/luagl.c"
+text = luagl.read_text()
+if "  glInitNames();" not in text:
+    raise SystemExit("Could not find unsupported glInitNames call")
+text = text.replace("  glInitNames();", "  return luaL_error(L, \\\"glInitNames is not supported by OpenGL ES\\\");", 1)
+luagl.write_text(text)
+
 root_gradle = root / "build.gradle"
 text = root_gradle.read_text()
 text = re.sub(r"com\.android\.tools\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.9.1", text)
